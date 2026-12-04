@@ -1,117 +1,150 @@
-import machine
-import dht
-from bmp180 import BMP180
+import network
+import socket
+import time
+import json
+from umqtt_simple import MQTTClient
+from config import (
+    WIFI_SSID, WIFI_PASSWORD, WIFI_BSSID, WIFI_TIMEOUT_MS,
+    MQTT_BROKER, MQTT_PORT, MQTT_KEEPALIVE_S, MQTT_RETRY_MS,
+)
 
 
-class Sensor:
-    def iniciar(self):
-        raise NotImplementedError("Debes implementar iniciar()")
+class ClienteMQTT:
+    def __init__(self, prefix, broker, port, callback_cmd):
+        self.prefix = prefix
+        self.broker = broker
+        self.port = port
+        self.callback_cmd = callback_cmd
+        self.client = None
+        self.wlan = network.WLAN(network.STA_IF)
+        self.ip = "0.0.0.0"
+        self.conectado_mqtt = False
+        self.ultimo_intento = time.ticks_ms()
+        self.ultimo_ping = time.ticks_ms()
+        self.intervalo_reconexion = MQTT_RETRY_MS
 
-    def leer(self):
-        raise NotImplementedError("Debes implementar leer()")
-
-    def valor(self):
-        raise NotImplementedError("Debes implementar valor()")
-
-    def es_valido(self):
-        raise NotImplementedError("Debes implementar es_valido()")
-
-
-class SensorDHT22(Sensor):
-    def __init__(self, pin_num):
-        self.pin_num = pin_num
-        self.sensor = None
-        self.temp = 0.0
-        self.hum = 0.0
-        self.valido = False
-
-    def iniciar(self):
+    def conectar_wifi(self, ssid=WIFI_SSID, password=WIFI_PASSWORD):
+        """Conecta a Wokwi-GUEST y confirma que DNS responde."""
         try:
-            self.sensor = dht.DHT22(machine.Pin(self.pin_num))
-            self.valido = True
-        except Exception:
-            self.valido = False
+            self.wlan.active(True)
+            if not self.wlan.isconnected():
+                print("
+[RED] Conectando a Wi-Fi:", ssid)
+                try:
+                    # BSSID fijo de Wokwi-GUEST: evita el tiempo de escaneo.
+                    self.wlan.connect(ssid, password, bssid=WIFI_BSSID)
+                except TypeError:
+                    # Compatibilidad con builds MicroPython sin argumento bssid.
+                    self.wlan.connect(ssid, password)
 
-    def leer(self):
-        if self.sensor is None:
-            self.iniciar()
-        try:
-            self.sensor.measure()
-            self.temp = round(self.sensor.temperature(), 1)
-            self.hum = round(self.sensor.humidity(), 1)
-            self.valido = True
-        except Exception:
-            self.valido = False
-        return self.valido
+                inicio = time.ticks_ms()
+                ultimo_mensaje = inicio
+                while not self.wlan.isconnected():
+                    ahora = time.ticks_ms()
+                    if time.ticks_diff(ahora, inicio) >= WIFI_TIMEOUT_MS:
+                        break
+                    if time.ticks_diff(ahora, ultimo_mensaje) >= 1000:
+                        ultimo_mensaje = ahora
+                        try:
+                            print("[RED] Esperando Wi-Fi; estado WLAN =", self.wlan.status())
+                        except Exception:
+                            print("[RED] Esperando asociación Wi-Fi...")
+                    time.sleep_ms(100)
 
-    def valor(self):
-        return {"temp": self.temp, "hum": self.hum}
+            if not self.wlan.isconnected():
+                try:
+                    print("[ERROR] Wi-Fi no conectado. Estado:", self.wlan.status())
+                except Exception as exc:
+                    print("[ERROR] Wi-Fi no conectado:", exc)
+                print("[AYUDA] Verifica que la simulación esté en línea y usa Wokwi-GUEST sin contraseña.")
+                return False
 
-    def es_valido(self):
-        return self.valido
+            self.ip = self.wlan.ifconfig()[0]
+            print("[OK] Wi-Fi conectado. IP:", self.ip)
 
-
-class SensorAnalogico(Sensor):
-
-    def __init__(self, pin_num):
-        self.adc = machine.ADC(machine.Pin(pin_num))
-        self.adc.atten(machine.ADC.ATTN_11DB)
-        self.porcentaje = 0
-        self.valido = False
-
-    def iniciar(self):
-        self.valido = True
-
-    def leer(self):
-        try:
-            muestras = [self.adc.read() for _ in range(10)]
-            promedio = sum(muestras) / len(muestras)
-            self.porcentaje = max(0, min(100, int((promedio / 4095.0) * 100)))
-            self.valido = True
-        except Exception:
-            self.valido = False
-        return self.valido
-
-    def valor(self):
-        return self.porcentaje
-
-    def es_valido(self):
-        return self.valido
-
-
-class SensorBMP180(Sensor):
-    def __init__(self, i2c, addr=0x77):
-        self.i2c = i2c
-        self.addr = addr
-        self.sensor = None
-        self.temperatura = 0.0
-        self.presion = 1013.2
-        self.valido = False
-
-    def iniciar(self):
-        try:
-            self.sensor = BMP180(self.i2c, self.addr)
-            self.valido = True
+            # El Wi-Fi puede estar asociado aunque DNS/Internet no funcione.
+            try:
+                respuesta_dns = socket.getaddrinfo(self.broker, self.port, 0, socket.SOCK_STREAM)
+                print("[OK] DNS/Internet disponible:", self.broker, "->", respuesta_dns[0][-1][0])
+            except Exception as exc:
+                print("[ERROR] Wi-Fi conectado, pero no se pudo resolver el broker por DNS:", exc)
+                print("[AYUDA] Revisa el acceso a Internet del Gateway de Wokwi o la red de tu computador.")
+                return False
+            return True
         except Exception as exc:
-            print("Error iniciando BMP180:", exc)
-            self.valido = False
+            print("[ERROR] Excepción durante conexión Wi-Fi:", repr(exc))
+            return False
 
-    def leer(self):
-        if self.sensor is None:
-            self.iniciar()
-        if self.sensor is None:
+    def conectar_mqtt(self):
+        try:
+            client_id = "esp32_estacion_" + str(time.ticks_ms())
+            self.client = MQTTClient(
+                client_id,
+                self.broker,
+                port=self.port,
+                keepalive=MQTT_KEEPALIVE_S,
+                connect_timeout=10,
+                socket_timeout=5,
+            )
+            self.client.set_callback(self.callback_cmd)
+            topico_estado = (self.prefix + "estado").encode("utf-8")
+            self.client.set_last_will(topico_estado, b"offline", retain=True, qos=1)
+            print("[RED] Abriendo conexión TCP/MQTT con", self.broker, self.port)
+            self.client.connect()
+            self.client.subscribe((self.prefix + "cmd/#").encode("utf-8"), qos=1)
+            self.client.publish(topico_estado, b"online", retain=True, qos=1)
+            self.conectado_mqtt = True
+            self.ultimo_intento = time.ticks_ms()
+            self.ultimo_ping = self.ultimo_intento
+            print("[OK] MQTT conectado y suscrito. Prefijo:", self.prefix)
+            return True
+        except Exception as exc:
+            print("[ERROR] Wi-Fi puede estar conectado, pero falló MQTT:", repr(exc))
+            self.conectado_mqtt = False
+            if self.client:
+                self.client.close()
+            self.client = None
+            self.ultimo_intento = time.ticks_ms()
+            return False
+
+    def verificar_mensajes(self):
+        ahora = time.ticks_ms()
+        if self.conectado_mqtt and self.client:
+            try:
+                self.client.check_msg()
+                if time.ticks_diff(ahora, self.ultimo_ping) >= 25000:
+                    self.client.ping()
+                    self.ultimo_ping = ahora
+                return
+            except Exception as exc:
+                print("[ERROR] Conexión MQTT perdida:", repr(exc))
+                self.conectado_mqtt = False
+                if self.client:
+                    self.client.close()
+                self.client = None
+
+        if time.ticks_diff(ahora, self.ultimo_intento) >= self.intervalo_reconexion:
+            self.ultimo_intento = ahora
+            if not self.wlan.isconnected():
+                self.conectar_wifi()
+            if self.wlan.isconnected():
+                self.conectar_mqtt()
+
+    def publicar(self, subtopico, payload, retain=False, qos=0):
+        if not (self.conectado_mqtt and self.client):
             return False
         try:
-            self.temperatura, presion_pa = self.sensor.leer()
-            self.presion = round(presion_pa / 100.0, 1)
-            self.valido = True
+            topico = (self.prefix + subtopico).encode("utf-8")
+            if isinstance(payload, (dict, list)):
+                payload = json.dumps(payload)
+            if not isinstance(payload, bytes):
+                payload = str(payload).encode("utf-8")
+            self.client.publish(topico, payload, retain=retain, qos=qos)
+            return True
         except Exception as exc:
-            print("Error leyendo BMP180:", exc)
-            self.valido = False
-        return self.valido
-
-    def valor(self):
-        return self.presion
-
-    def es_valido(self):
-        return self.valido
+            print("[ERROR] Publicando MQTT:", repr(exc))
+            self.conectado_mqtt = False
+            if self.client:
+                self.client.close()
+            self.client = None
+            return False
