@@ -1,5 +1,7 @@
 import machine
 import dht
+from bmp180 import BMP180
+
 
 class Sensor:
     def iniciar(self):
@@ -13,6 +15,7 @@ class Sensor:
 
     def es_valido(self):
         raise NotImplementedError("Debes implementar es_valido()")
+
 
 class SensorDHT22(Sensor):
     def __init__(self, pin_num):
@@ -30,14 +33,14 @@ class SensorDHT22(Sensor):
             self.valido = False
 
     def leer(self):
-        if not self.sensor:
+        if self.sensor is None:
             self.iniciar()
         try:
             self.sensor.measure()
             self.temp = round(self.sensor.temperature(), 1)
             self.hum = round(self.sensor.humidity(), 1)
             self.valido = True
-        except OSError:
+        except Exception:
             self.valido = False
         return self.valido
 
@@ -47,7 +50,9 @@ class SensorDHT22(Sensor):
     def es_valido(self):
         return self.valido
 
+
 class SensorAnalogico(Sensor):
+
     def __init__(self, pin_num):
         self.adc = machine.ADC(machine.Pin(pin_num))
         self.adc.atten(machine.ADC.ATTN_11DB)
@@ -61,7 +66,7 @@ class SensorAnalogico(Sensor):
         try:
             muestras = [self.adc.read() for _ in range(10)]
             promedio = sum(muestras) / len(muestras)
-            self.porcentaje = int((promedio / 4095.0) * 100)
+            self.porcentaje = max(0, min(100, int((promedio / 4095.0) * 100)))
             self.valido = True
         except Exception:
             self.valido = False
@@ -73,19 +78,36 @@ class SensorAnalogico(Sensor):
     def es_valido(self):
         return self.valido
 
+
 class SensorBMP180(Sensor):
     def __init__(self, i2c, addr=0x77):
         self.i2c = i2c
         self.addr = addr
+        self.sensor = None
+        self.temperatura = 0.0
         self.presion = 1013.2
         self.valido = False
 
     def iniciar(self):
-        self.valido = True
+        try:
+            self.sensor = BMP180(self.i2c, self.addr)
+            self.valido = True
+        except Exception as exc:
+            print("Error iniciando BMP180:", exc)
+            self.valido = False
 
     def leer(self):
-        self.presion = 1013.2
-        self.valido = True
+        if self.sensor is None:
+            self.iniciar()
+        if self.sensor is None:
+            return False
+        try:
+            self.temperatura, presion_pa = self.sensor.leer()
+            self.presion = round(presion_pa / 100.0, 1)
+            self.valido = True
+        except Exception as exc:
+            print("Error leyendo BMP180:", exc)
+            self.valido = False
         return self.valido
 
     def valor(self):
