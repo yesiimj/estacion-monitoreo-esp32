@@ -49,7 +49,7 @@ class PanelSensores(tk.Frame):
         tk.Label(t3, textvariable=self.var_pres, bg="#ffffff", fg="#1e293b", font=("Segoe UI", 22, "bold")).pack(anchor="w", pady=(6, 2))
         tk.Label(t3, text="Referencia estándar: 1013.2 hPa", bg="#ffffff", fg="#64748b", font=("Segoe UI", 10)).pack(anchor="w")
 
-        t4 = self._crear_tarjeta(self, 1, 1, "CALIDAD DEL AIRE (MQ-2)", "#34d399")
+        t4 = self._crear_tarjeta(self, 1, 1, "CALIDAD DEL AIRE (POTENCIÓMETRO)", "#34d399")
         self.lbl_aire = tk.Label(t4, textvariable=self.var_aire, bg="#ffffff", fg="#1e293b", font=("Segoe UI", 22, "bold"))
         self.lbl_aire.pack(anchor="w", pady=(6, 4))
         self.barra_aire = ttk.Progressbar(t4, orient="horizontal", length=200, mode="determinate", maximum=100)
@@ -262,9 +262,9 @@ class PanelControl(tk.Frame):
 
         tk.Label(tarjeta, text="Velocidad de Muestreo:", bg="#ffffff", fg="#334155", font=("Segoe UI", 11)).grid(row=1, column=2, sticky="w", padx=(25, 8))
         self.combo_intervalo = ttk.Combobox(
-            tarjeta, values=["1000 ms", "2000 ms", "3000 ms", "5000 ms"], state="readonly", width=14, font=("Segoe UI", 11)
+            tarjeta, values=["2000 ms", "3000 ms", "5000 ms", "10000 ms"], state="readonly", width=14, font=("Segoe UI", 11)
         )
-        self.combo_intervalo.current(1)
+        self.combo_intervalo.current(0)
         self.combo_intervalo.grid(row=1, column=3, padx=4)
         self.combo_intervalo.bind("<<ComboboxSelected>>", self._evento_intervalo)
 
@@ -298,7 +298,7 @@ class PanelControl(tk.Frame):
 
         self.btn_pausa = tk.Button(
             frame_acciones,
-            text="Pausar",
+            text="Pausar panel",
             bg="#0284c7",
             fg="white",
             font=("Segoe UI", 10, "bold"),
@@ -321,6 +321,42 @@ class PanelControl(tk.Frame):
             command=self.callbacks["simular_pico"],
         )
         self.btn_simular_pico.pack(side="left", expand=True, fill="x", padx=(5, 0))
+
+    def establecer_modo_mqtt(self, activo):
+        """Evita ejecutar una alerta artificial cuando se monitorea la ESP32 real."""
+        self.btn_simular_pico.config(state="disabled" if activo else "normal")
+        self.btn_simular_pico.config(
+            text="Alerta solo local" if activo else "Simular Alerta"
+        )
+
+    def actualizar_configuracion(self, umbrales, intervalo_ms, modo_pantalla, silenciado):
+        """Refleja en los controles la configuración informada por la ESP32."""
+        for entrada, valor in (
+            (self.entry_temp, umbrales["temp"]),
+            (self.entry_hum, umbrales["hum"]),
+            (self.entry_aire, umbrales["aire"]),
+        ):
+            entrada.delete(0, tk.END)
+            entrada.insert(0, str(valor))
+
+        opciones_intervalo = ["2000 ms", "3000 ms", "5000 ms", "10000 ms"]
+        texto_intervalo = f"{int(intervalo_ms)} ms"
+        if texto_intervalo in opciones_intervalo:
+            self.combo_intervalo.set(texto_intervalo)
+
+        paginas = {
+            "auto": "auto",
+            "0": "0 - Temp/Hum",
+            "1": "1 - Presión",
+            "2": "2 - Calidad Aire",
+            "3": "3 - Estado Red",
+        }
+        self.combo_pantalla.set(paginas.get(str(modo_pantalla), "auto"))
+        self.silenciado = bool(silenciado)
+        self.btn_silencio.config(
+            text="Activar Buzzer" if self.silenciado else "Silenciar Buzzer",
+            bg="#10b981" if self.silenciado else "#64748b",
+        )
 
     def _validar_y_aplicar(self):
         try:
@@ -360,7 +396,7 @@ class PanelControl(tk.Frame):
     def _alternar_pausa(self):
         self.pausado = not self.pausado
         self.btn_pausa.config(
-            text="Reanudar" if self.pausado else "Pausar",
+            text="Reanudar panel" if self.pausado else "Pausar panel",
             bg="#10b981" if self.pausado else "#0284c7",
         )
         self.callbacks["alternar_pausa"](self.pausado)
