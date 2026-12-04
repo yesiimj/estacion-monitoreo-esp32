@@ -24,17 +24,14 @@ class ClienteMQTT:
         self.intervalo_reconexion = MQTT_RETRY_MS
 
     def conectar_wifi(self, ssid=WIFI_SSID, password=WIFI_PASSWORD):
-        """Conecta a Wokwi-GUEST y confirma que DNS responde."""
         try:
             self.wlan.active(True)
             if not self.wlan.isconnected():
                 print("
 [RED] Conectando a Wi-Fi:", ssid)
                 try:
-                    # BSSID fijo de Wokwi-GUEST: evita el tiempo de escaneo.
                     self.wlan.connect(ssid, password, bssid=WIFI_BSSID)
                 except TypeError:
-                    # Compatibilidad con builds MicroPython sin argumento bssid.
                     self.wlan.connect(ssid, password)
 
                 inicio = time.ticks_ms()
@@ -62,7 +59,6 @@ class ClienteMQTT:
             self.ip = self.wlan.ifconfig()[0]
             print("[OK] Wi-Fi conectado. IP:", self.ip)
 
-            # El Wi-Fi puede estar asociado aunque DNS/Internet no funcione.
             try:
                 respuesta_dns = socket.getaddrinfo(self.broker, self.port, 0, socket.SOCK_STREAM)
                 print("[OK] DNS/Internet disponible:", self.broker, "->", respuesta_dns[0][-1][0])
