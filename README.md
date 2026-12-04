@@ -142,140 +142,47 @@ El BMP180 utiliza la dirección I²C `0x77` y la OLED utiliza `0x3C`. Ambos comp
 
 ```text
 estacion-monitoreo-esp32/
-├── firmware/                     # Firmware para ESP32 física
-│   ├── config.py                 # Pines, Wi-Fi y parámetros MQTT
-│   ├── main.py                   # Ciclo principal de la estación
-│   ├── red_mqtt.py               # Wi-Fi, DNS y conexión MQTT
-│   ├── umqtt_simple.py           # Cliente MQTT MicroPython incluido
-│   ├── sensores.py               # DHT22, BMP180 e índice analógico
-│   ├── bmp180.py                 # Controlador del BMP180
-│   ├── alarmas.py                # Umbrales, histéresis, LED y buzzer
-│   ├── pantalla.py               # Gestión de páginas OLED
-│   ├── ssd1306.py                # Controlador de la pantalla OLED
-│   ├── diagram.json              # Diagrama de referencia del circuito
-│   └── LEEME_HARDWARE_FISICO.txt # Instrucciones breves para hardware real
-├── wokwi/                        # Firmware y archivos para la simulación
-│   ├── diagram.json              # Circuito Wokwi
-│   ├── config.py                 # Red Wokwi-GUEST y parámetros MQTT
-│   ├── main.py y módulos .py     # Firmware de simulación
-│   ├── wokwi.toml                # Puerto RFC2217 para VS Code
-│   ├── subir_wokwi.ps1           # Carga los archivos en Wokwi desde VS Code
-│   ├── prueba_red.py             # Diagnóstico de conectividad
-│   └── LEEME_WOKWI.txt           # Instrucciones de simulación
+├── firmware/
+│   ├── config.py
+│   ├── main.py
+│   ├── red_mqtt.py
+│   ├── umqtt_simple.py
+│   ├── sensores.py
+│   ├── bmp180.py
+│   ├── alarmas.py
+│   ├── pantalla.py
+│   ├── ssd1306.py
+│   └── diagram.json
 ├── interfaz/
-│   ├── main.py                   # Punto de entrada de la aplicación
-│   ├── app.py                    # Ventana principal y coordinación
-│   ├── componentes.py             # Paneles, gráficas y controles
-│   ├── mqtt_client.py            # Cliente MQTT de escritorio
-│   └── simulador.py               # Simulador local de escritorio
+│   ├── main.py
+│   ├── app.py
+│   ├── componentes.py
+│   ├── mqtt_client.py
+│   └── simulador.py
 ├── docs/
-│   └── conexiones_circuito.png   # Imagen del diagrama de conexiones
-├── requirements.txt              # Dependencias Python de escritorio
-├── MANUAL_USUARIO.pdf            # Guía ilustrada de montaje y operación
+│   └── conexiones_circuito.png
+├── MANUAL_USUARIO.pdf
 └── README.md
 ```
 
 ### ¿Qué carpeta se debe utilizar?
 
-- **`wokwi/`:** para simular la estación en Wokwi. Utiliza `Wokwi-GUEST` y su BSSID especial.
 - **`firmware/`:** para programar una ESP32 física. Deben configurarse el SSID y la contraseña de la red Wi-Fi real de 2.4 GHz.
 - **`interfaz/`:** contiene la aplicación de escritorio común a ambas variantes.
 
-No mezcle `config.py` ni `red_mqtt.py` entre `firmware/` y `wokwi/`: los dos directorios contienen variantes preparadas para sus respectivos entornos.
-
 ---
 
-## 5. Instalación y puesta en funcionamiento de una ESP32 física
-
-### 5.1 Preparación del hardware
-
-1. Reúna los componentes de la sección 3 y consulte el diagrama de conexiones.
-2. Monte el circuito con la ESP32 desconectada de la alimentación.
-3. Verifique la polaridad de los módulos, las conexiones SDA/SCL, los LED y las tierras comunes.
-4. Compruebe que GPIO34 recibe una señal que no supera 3.3 V.
-5. Conecte la ESP32 al computador mediante un cable USB de datos.
-
-### 5.2 Configuración de la red Wi-Fi
-
-Abra `firmware/config.py` y cambie las siguientes variables por las credenciales de la red donde se instalará la estación:
-
-```python
-WIFI_SSID = "NOMBRE_DE_TU_RED_2_4_GHZ"
-WIFI_PASSWORD = "ESCRIBE_AQUI_LA_CLAVE"
-WIFI_BSSID = None
-```
-
-La placa debe conectarse a una red Wi-Fi de 2.4 GHz. En una ESP32 física, mantenga `WIFI_BSSID = None` para permitir que la placa encuentre el punto de acceso mediante el SSID. No use `Wokwi-GUEST` en el equipo real.
-
-### 5.3 Instalar MicroPython y copiar el firmware
-
-1. Instale [Thonny](https://thonny.org/) en el computador.
-2. Conecte la ESP32 mediante un cable USB de datos.
-3. En Thonny, abra **Herramientas → Opciones → Intérprete** y seleccione **MicroPython (ESP32)** y el puerto serial correspondiente.
-4. Si la placa no tiene MicroPython, utilice la opción de instalar o actualizar el firmware disponible en la configuración del intérprete.
-5. Abra el panel de archivos de Thonny y localice la carpeta `firmware` en el computador.
-6. Copie todos los archivos `.py` de `firmware/` a la raíz del sistema de archivos de la ESP32. Copie `main.py` al final.
-7. Reinicie la placa. MicroPython ejecutará `main.py` al arrancar.
-
-Archivos que deben estar en la ESP32: `main.py`, `config.py`, `red_mqtt.py`, `umqtt_simple.py`, `sensores.py`, `bmp180.py`, `alarmas.py`, `pantalla.py` y `ssd1306.py`.
-
-### 5.4 Verificar la conexión
-
-Observe el monitor serial de Thonny. El firmware informa los estados de Wi-Fi, DNS e MQTT por separado. La conexión completa requiere que:
-
-1. La ESP32 se asocie al Wi-Fi del lugar.
-2. La resolución DNS del broker responda.
-3. Se establezca la conexión MQTT y la suscripción a los tópicos de comandos.
-
-Si una etapa falla, consulte la sección **Solución de problemas** y el archivo `firmware/LEEME_HARDWARE_FISICO.txt`.
-
----
-
-## 6. Simulación en Wokwi
+## 5. Simulación en Wokwi
 
 **Enlace directo a la simulación del proyecto:** [Abrir Estación de Monitoreo Ambiental en Wokwi](https://wokwi.com/projects/482505117400578049).
 
-La simulación compartida permite abrir directamente el circuito del proyecto en Wokwi. Para revisar o modificar sus archivos, utilice la carpeta `wokwi/` incluida en este repositorio.
+La simulación compartida permite abrir directamente el circuito del proyecto en Wokwi. Para revisar o modificar sus archivos, utilice la carpeta `firmware/` incluida en este repositorio.
 
-La carpeta `wokwi/` contiene los archivos que deben utilizarse para la simulación. Esta variante está configurada para conectarse a la red virtual `Wokwi-GUEST` de Wokwi, sin contraseña. No se debe reemplazar por el nombre de la red Wi-Fi personal.
-
-### Opción A: Wokwi en el navegador
-
-1. Abra [Wokwi](https://wokwi.com/) y cree un proyecto nuevo para ESP32 con MicroPython.
-2. Reemplace el contenido de `diagram.json` por el archivo `wokwi/diagram.json` del proyecto.
-3. Agregue al árbol de archivos de Wokwi todos los archivos `.py` que contiene la carpeta `wokwi/`.
-4. Inicie la simulación. Wokwi ejecuta `main.py` automáticamente.
-5. Abra el monitor serial y verifique los mensajes de conexión Wi-Fi, DNS y MQTT.
-
-No es necesario copiar `wokwi.toml` ni `subir_wokwi.ps1` al editor web; son archivos auxiliares para la opción con Visual Studio Code.
-
-### Opción B: Wokwi con Visual Studio Code
-
-1. Instale Visual Studio Code y la extensión Wokwi.
-2. Abra específicamente la carpeta `wokwi/` del proyecto.
-3. Abra `diagram.json` y ejecute **Wokwi: Start Simulator** desde la paleta de comandos (`Ctrl + Shift + P`).
-4. Mantenga abierta la simulación para que esté disponible el puerto RFC2217 configurado en `wokwi.toml`.
-5. Instale `mpremote` si aún no está instalado:
-
-   ```powershell
-   python -m pip install mpremote
-   ```
-
-6. Desde una terminal ubicada dentro de la carpeta `wokwi/`, ejecute:
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\subir_wokwi.ps1
-   ```
-
-7. Abra el monitor serial de Wokwi y revise los mensajes de conexión.
-
-### Mensajes esperados
-
-Los textos exactos pueden variar, pero el monitor serial debe indicar que Wi-Fi se conectó, que el DNS pudo resolver `broker.hivemq.com` y que MQTT confirmó la conexión y suscripción. Si la simulación no se conecta, reiníciela y siga el diagnóstico de `wokwi/LEEME_WOKWI.txt`.
+La carpeta `firmware/` contiene los archivos que deben utilizarse para la simulación. Esta variante está configurada para conectarse a la red virtual `Wokwi-GUEST` de Wokwi, sin contraseña. No se debe reemplazar por el nombre de la red Wi-Fi personal.
 
 ---
 
-## 7. Instalación y ejecución de la interfaz gráfica
+## 6. Instalación y ejecución de la interfaz gráfica
 
 La interfaz se ejecuta desde un computador con Python instalado. La aplicación inicia en modo MQTT y trata de conectarse al mismo broker utilizado por la ESP32.
 
@@ -299,7 +206,7 @@ Para la operación por MQTT, el computador y la ESP32 deben tener acceso a Inter
 
 ---
 
-## 8. Uso de la interfaz
+## 7. Uso de la interfaz
 
 La interfaz contiene las siguientes vistas y controles:
 
@@ -341,7 +248,7 @@ La alarma se activa cuando una de las variables supervisadas supera su umbral co
 
 ---
 
-## 9. Recomendaciones para instalar la estación en un cultivo
+## 8. Recomendaciones para instalar la estación en un cultivo
 
 - Instale el DHT22 aproximadamente a la altura de las plantas, en un lugar ventilado y sombreado. Evite radiación solar directa, salpicaduras, paredes calientes y fuentes de humedad directa.
 - Proteja la ESP32, la pantalla y las conexiones dentro de una caja adecuada para el ambiente. No encierre herméticamente el DHT22; utilice una protección ventilada que permita el intercambio de aire.
@@ -354,25 +261,7 @@ Estas recomendaciones son orientativas. La ubicación definitiva depende del tip
 
 ---
 
-## 10. Solución de problemas
-
-| Síntoma | Posible causa | Acción recomendada |
-|---|---|---|
-| La ESP32 física no se conecta al Wi-Fi | SSID o contraseña incorrectos; red de 5 GHz; señal débil | Revise `WIFI_SSID` y `WIFI_PASSWORD` en `firmware/config.py`, confirme que la red sea de 2.4 GHz y acerque la placa al punto de acceso. |
-| Wokwi no se conecta a Wi-Fi | Se modificó la red virtual o no se está ejecutando la simulación en línea | Utilice la carpeta `wokwi/` sin cambiar `Wokwi-GUEST`; reinicie la simulación. |
-| Wi-Fi conecta, pero DNS falla | El Gateway no tiene salida a Internet o existe una restricción de red | Reinicie Wokwi o revise la conectividad y las restricciones de la red. |
-| DNS funciona, pero MQTT no conecta | Broker inaccesible, puerto bloqueado o interrupción temporal | Compruebe `broker.hivemq.com`, puerto `1883`, y que la red permita conexiones MQTT TCP. |
-| La ESP32 aparece conectada, pero no llegan lecturas | Prefijo distinto, archivos incompletos o sensores mal conectados | Compare `MQTT_PREFIX` en firmware e interfaz; compruebe que todos los módulos `.py` estén copiados y revise el monitor serial. |
-| La OLED no muestra información | SDA/SCL intercambiados, dirección o alimentación incorrecta | Verifique GPIO21/GPIO22, dirección `0x3C`, 3V3 y GND. |
-| El BMP180 no entrega presión | Problema de conexión I²C o alimentación | Revise SDA/SCL, dirección `0x77`, alimentación y GND. |
-| El DHT22 presenta lecturas inválidas | Pin DATA incorrecto, falta de pull-up o cableado deficiente | Verifique GPIO15, alimentación, GND y resistencia pull-up cuando corresponda. |
-| No se activa una alarma | Umbral alto, valor de prueba bajo o variable fuera de rango esperado | Revise los umbrales y compruebe la lectura del sensor. La alarma utiliza histéresis para recuperarse. |
-| La interfaz no abre | Dependencia ausente o Python sin Tkinter | Ejecute `python -m pip install -r requirements.txt` y compruebe que Tkinter esté disponible. |
-| Wokwi no permite cargar archivos desde VS Code | La simulación no está iniciada o el puerto RFC2217 no está activo | Inicie `Wokwi: Start Simulator`, mantenga abierta la simulación y vuelva a ejecutar `subir_wokwi.ps1`. |
-
----
-
-## 11. Limitaciones y uso responsable
+## 9. Limitaciones y uso responsable
 
 La estación es un prototipo académico de monitoreo. No mide humedad del suelo, radiación solar, luminosidad, CO₂ ni concentración calibrada de gases. El índice analógico de la versión base corresponde a un potenciómetro. No activa automáticamente sistemas de riego, ventilación, calefacción o nebulización.
 
@@ -382,7 +271,7 @@ La interfaz mantiene gráficas e historial en memoria durante la sesión; no dis
 
 ---
 
-## 12. Lista de verificación para la primera puesta en marcha
+## 10. Lista de verificación para la primera puesta en marcha
 
 - [ ] El circuito está montado con la alimentación desconectada y las conexiones revisadas.
 - [ ] Todos los módulos comparten GND y las señales respetan el nivel de 3.3 V.
@@ -397,13 +286,13 @@ La interfaz mantiene gráficas e historial en memoria durante la sesión; no dis
 
 ---
 
-## 13. Manual de usuario
+## 11. Manual de usuario
 
 El archivo [`MANUAL_USUARIO.pdf`](MANUAL_USUARIO.pdf) contiene la guía ilustrada de instalación y operación. Incluye lista de materiales, montaje físico, ubicación de sensores, configuración de Wi-Fi, carga del firmware en ESP32 física, simulación en Wokwi, conexión MQTT, explicación de las vistas de la interfaz, mantenimiento y solución de problemas.
 
 ---
 
-## 14. Referencias técnicas
+## 12. Referencias técnicas
 
 - Espressif Systems, *ESP32-DevKitC V4 Getting Started Guide*: <https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html>
 - Espressif Systems, *ESP32 Series Datasheet*: <https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf>
