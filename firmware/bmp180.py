@@ -1,5 +1,3 @@
-"""Controlador básico BMP180 para MicroPython (lectura de presión en hPa)."""
-
 import time
 
 
@@ -48,7 +46,6 @@ class BMP180:
         return valor >> (8 - self.oversampling)
 
     def leer(self):
-        """Retorna temperatura en °C y presión en Pa."""
         ut = self._leer_temperatura_sin_compensar()
         up = self._leer_presion_sin_compensar()
 
