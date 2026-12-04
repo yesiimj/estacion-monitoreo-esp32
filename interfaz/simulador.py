@@ -17,6 +17,7 @@ class SimuladorEstacion:
         self.modo_pantalla = "auto"
 
         self.estado_alerta = False
+        self.variable_alerta = None
         self.forzar_pico = False
 
     def obtener_categoria_aire(self, porcentaje):
@@ -61,26 +62,35 @@ class SimuladorEstacion:
         a_alerta = self.aire > self.umbrales["aire"]
         detectada = t_alerta or h_alerta or a_alerta
 
-        if self.estado_alerta and not detectada:
+        if detectada:
+            self.estado_alerta = True
+            if t_alerta:
+                self.variable_alerta = "Temperatura"
+            elif h_alerta:
+                self.variable_alerta = "Humedad"
+            else:
+                self.variable_alerta = "Calidad Aire"
+        elif self.estado_alerta:
             t_ok = self.temp <= (self.umbrales["temp"] - self.histeresis)
             h_ok = self.hum <= (self.umbrales["hum"] - self.histeresis)
             a_ok = self.aire <= (self.umbrales["aire"] - self.histeresis)
             if t_ok and h_ok and a_ok:
                 self.estado_alerta = False
-        else:
-            self.estado_alerta = detectada
+                self.variable_alerta = None
 
-        var_nom, var_val, var_umb = "ok", 0, 0
-        if t_alerta:
-            var_nom, var_val, var_umb = "Temperatura", self.temp, self.umbrales["temp"]
-        elif h_alerta:
-            var_nom, var_val, var_umb = "Humedad", self.hum, self.umbrales["hum"]
-        elif a_alerta:
-            var_nom, var_val, var_umb = "Calidad Aire", self.aire, self.umbrales["aire"]
+        if not self.estado_alerta:
+            return {"activa": False, "variable": "ok", "valor": 0, "umbral": 0}
+
+        if self.variable_alerta == "Temperatura":
+            valor, umbral = self.temp, self.umbrales["temp"]
+        elif self.variable_alerta == "Humedad":
+            valor, umbral = self.hum, self.umbrales["hum"]
+        else:
+            valor, umbral = self.aire, self.umbrales["aire"]
 
         return {
-            "activa": self.estado_alerta,
-            "variable": var_nom,
-            "valor": var_val,
-            "umbral": var_umb,
+            "activa": True,
+            "variable": self.variable_alerta,
+            "valor": valor,
+            "umbral": umbral,
         }
