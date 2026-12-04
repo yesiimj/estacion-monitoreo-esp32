@@ -1,137 +1,88 @@
-import machine
-import time
-import json
-
-from config import *
-from sensores import SensorDHT22, SensorAnalogico, SensorBMP180
-from pantalla import PantallaOLED
-from alarmas import GestorAlarmas
-from red_mqtt import ClienteMQTT
-
-class Estacion:
-    def __init__(self):
-        self.i2c = machine.I2C(0, sda=machine.Pin(PIN_I2C_SDA), scl=machine.Pin(PIN_I2C_SCL))
-        self.dht = SensorDHT22(PIN_DHT)
-        self.pot = SensorAnalogico(PIN_POT_AIRE)
-        self.bmp = SensorBMP180(self.i2c, addr=I2C_ADDR_BMP180)
-        self.oled = PantallaOLED(self.i2c, addr=I2C_ADDR_OLED)
-        
-        self.umbrales = {"temp": 35, "hum": 80, "aire": 60}
-        self.alarmas = GestorAlarmas(PIN_LED_VERDE, PIN_LED_ROJO, PIN_BUZZER, self.umbrales)
-        self.red = ClienteMQTT(MQTT_PREFIX, MQTT_BROKER, MQTT_PORT, self._procesar_comando)
-        
-        self.intervalo_ms = 2000
-        self.start_time = time.time()
-        self.ultima_lectura = {}
-        self.estado_alerta_previo = False
-
-    def iniciar(self):
-        self.dht.iniciar()
-        self.pot.iniciar()
-        self.bmp.iniciar()
-        if self.red.conectar_wifi():
-            if self.red.conectar_mqtt():
-                self._publicar_config()
-
-    def _clasificar_aire(self, porcentaje):
-        if porcentaje < 30: return "Buena"
-        if porcentaje < 60: return "Moderada"
-        return "Mala"
-
-    def _procesar_comando(self, topic, msg):
-        try:
-            topico_str = topic.decode('utf-8')
-            msg_str = msg.decode('utf-8')
-            
-            if "cmd/intervalo" in topico_str:
-                val = int(msg_str)
-                if 2000 <= val <= 10000:
-                    self.intervalo_ms = val
-            elif "cmd/umbrales" in topico_str:
-                nuevos_u = json.loads(msg_str)
-                self.umbrales.update(nuevos_u)
-                self.alarmas.umbrales = self.umbrales
-            elif "cmd/silencio" in topico_str:
-                self.alarmas.silenciado = (msg_str == "1" or msg_str.lower() == "true")
-            elif "cmd/pantalla" in topico_str:
-                self.oled.set_modo_pantalla(msg_str)
-                
-            self._publicar_config()
-        except Exception as e:
-            print("Error comando:", e)
-
-    def _publicar_config(self):
-        payload = {
-            "intervalo_ms": self.intervalo_ms,
-            "umbral_temp": self.umbrales.get("temp", 35),
-            "umbral_hum": self.umbrales.get("hum", 80),
-            "umbral_aire": self.umbrales.get("aire", 60),
-            "silencio": self.alarmas.silenciado,
-            "pantalla": "auto" if self.oled.modo_auto else str(self.oled.pagina_actual)
-        }
-        self.red.publicar("config", payload, retain=True, qos=1)
-
-    def ejecutar_ciclo(self):
-        t_sensor = time.ticks_ms()
-        t_refresco = time.ticks_ms()
-        t_rotacion = time.ticks_ms()
-        
-        while True:
-            ahora = time.ticks_ms()
-            
-            # 1. Tarea Muestreo de Sensores
-            if time.ticks_diff(ahora, t_sensor) >= self.intervalo_ms:
-                t_sensor = ahora
-                self.dht.leer()
-                self.pot.leer()
-                self.bmp.leer()
-                
-                v_dht = self.dht.valor()
-                v_pot = self.pot.valor()
-                v_bmp = self.bmp.valor()
-                
-                self.ultima_lectura = {
-                    "uptime_s": time.time() - self.start_time,
-                    "temp": v_dht["temp"],
-                    "hum": v_dht["hum"],
-                    "pres": v_bmp,
-                    "aire": v_pot,
-                    "categoria": self._clasificar_aire(v_pot)
-                }
-                
-                alerta, var, val, umbral = self.alarmas.evaluar(self.ultima_lectura)
-                
-                if alerta != self.estado_alerta_previo:
-                    payload_alerta = {
-                        "variable": var if alerta else "normal",
-                        "valor": val if alerta else 0,
-                        "umbral": umbral if alerta else 0,
-                        "estado": "ALERTA" if alerta else "NORMAL"
-                    }
-                    self.red.publicar("alertas", payload_alerta, qos=1)
-                    self.estado_alerta_previo = alerta
-
-                self.red.publicar("telemetria", self.ultima_lectura, qos=0)
-
-            # 2. Refresco de Pantalla (~500 ms)
-            if time.ticks_diff(ahora, t_refresco) >= 500:
-                t_refresco = ahora
-                info_red = {
-                    "wifi": self.red.wlan.isconnected(),
-                    "mqtt": self.red.conectado_mqtt,
-                    "ip": self.red.ip
-                }
-                self.oled.actualizar(self.ultima_lectura, info_red)
-
-            # 3. Rotación de Páginas OLED (3000 ms)
-            if time.ticks_diff(ahora, t_rotacion) >= 3000:
-                t_rotacion = ahora
-                self.oled.rotar_pagina()
-
-            # 4. Procesamiento no bloqueante de MQTT
-            self.red.verificar_mensajes()
-
-if __name__ == "__main__":
-    estacion = Estacion()
-    estacion.iniciar()
-    estacion.ejecutar_ciclo()
+{
+  "version": 1,
+  "author": "UTP - Programación II",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 62.44,
+      "attrs": { "env": "micropython-20260406-v1.28.0" }
+    },
+    { "type": "wokwi-dht22", "id": "dht1", "top": -162.9, "left": 90.6, "attrs": {} },
+    { "type": "board-bmp180", "id": "bmp1", "top": 82.24, "left": -38.14, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pot1", "top": -49.3, "left": -67.4, "attrs": {} },
+    {
+      "type": "board-ssd1306",
+      "id": "oled1",
+      "top": 252.74,
+      "left": -28.57,
+      "attrs": { "i2cAddress": "0x3c" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led1",
+      "top": 140.4,
+      "left": 195.8,
+      "attrs": { "color": "red" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led2",
+      "top": 34.8,
+      "left": 186.2,
+      "attrs": { "color": "green" }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz1",
+      "top": 88.8,
+      "left": -161.4,
+      "attrs": { "volume": "0.1" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": 109,
+      "left": 191.15,
+      "rotate": 270,
+      "attrs": { "value": "1000" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r2",
+      "top": 206.4,
+      "left": 201.05,
+      "rotate": 90,
+      "attrs": { "value": "1000" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "dht1:VCC", "esp:3V3", "red", [ "v9.6", "h-67.2", "v67.2" ] ],
+    [ "dht1:SDA", "esp:15", "green", [ "v9.6", "h57.7", "v211.2", "h-19.2" ] ],
+    [ "dht1:GND", "esp:GND.2", "black", [ "v0", "h19.2" ] ],
+    [ "bmp1:VCC", "esp:3V3", "red", [ "h0", "v-57.6" ] ],
+    [ "bmp1:SDA", "esp:21", "green", [ "h19.2", "v-115.01", "h134.4", "v76.8" ] ],
+    [ "bmp1:SCL", "esp:22", "#8f4814", [ "h28.8", "v-124.61", "h134.4", "v67.2" ] ],
+    [ "pot1:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "pot1:GND", "esp:GND.1", "black", [ "v28.8", "h-19.2", "v115.2" ] ],
+    [ "pot1:SIG", "esp:34", "violet", [ "v0" ] ],
+    [ "oled1:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "oled1:SDA", "esp:21", "green", [ "v-9.6", "h153.67", "v-172.8" ] ],
+    [ "oled1:SCL", "esp:22", "green", [ "h153.9", "v-211.2" ] ],
+    [ "led1:A", "esp:27", "blue", [ "v57.6", "h-163.2", "v-96" ] ],
+    [ "led2:A", "esp:26", "blue", [ "h9.6", "v-96", "h-163.2", "v115.2" ] ],
+    [ "led2:C", "r1:2", "green", [ "v0" ] ],
+    [ "r1:1", "esp:GND.3", "black", [ "h-9.6", "v-57.6" ] ],
+    [ "led1:C", "r2:1", "green", [ "v0" ] ],
+    [ "r2:2", "esp:GND.3", "black", [ "h-28.8", "v-154.8" ] ],
+    [ "bz1:1", "esp:25", "gray", [ "v28.8", "h182.4", "v-96" ] ],
+    [ "bz1:2", "esp:GND.1", "black", [ "h172.4", "v-19.2" ] ],
+    [ "oled1:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "bmp1:GND", "esp:GND.1", "black", [ "h9.6", "v57.79" ] ]
+  ],
+  "dependencies": {}
+}
