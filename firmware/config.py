@@ -9,6 +9,13 @@ PIN_BUZZER = 25
 I2C_ADDR_OLED = 0x3C
 I2C_ADDR_BMP180 = 0x77
 
+WIFI_SSID = "Wokwi-GUEST"
+WIFI_PASSWORD = ""
+WIFI_BSSID = bytes((0x42, 0x13, 0x37, 0x55, 0xAA, 0x01))
+
 MQTT_BROKER = "broker.hivemq.com"
 MQTT_PORT = 1883
-MQTT_PREFIX = "pro2/estacion01/"
+MQTT_PREFIX = "utp/programacion2/estacion01_7f3a/"
+WIFI_TIMEOUT_MS = 20000
+MQTT_RETRY_MS = 5000
+MQTT_KEEPALIVE_S = 60
